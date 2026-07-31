@@ -1,0 +1,10 @@
+# Generated dataset renders — large and fully reproducible (seed is fixed),
+# so we don't version them. Labels + data.yaml ARE kept as the record.
+dataset/*/images/
+dataset/*/previews/
+
+# scratch / logs
+scratch_*.txt
+*.output
+bench_out/
+out/
