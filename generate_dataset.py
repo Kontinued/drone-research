@@ -166,12 +166,37 @@ if cam is None:
 # world, correctly lit -- no fake sun needed.
 # --------------------------------------------------------------------------
 HDRI_DIR = os.path.join(HERE, "hdris")
-hdris = [bpy.data.images.load(os.path.join(HDRI_DIR, f))
-         for f in sorted(os.listdir(HDRI_DIR))
+# HDRIs are organized by lighting type (hdris/day, hdris/night, ...). Each type
+# loads into its own list so a lighting "regime" can pull the matching sky.
+hdris_by_type = {}
+for sub in sorted(os.listdir(HDRI_DIR)):
+    d = os.path.join(HDRI_DIR, sub)
+    if os.path.isdir(d):
+        imgs = [bpy.data.images.load(os.path.join(d, f)) for f in sorted(os.listdir(d))
+                if f.lower().endswith((".hdr", ".exr"))]
+        if imgs:
+            hdris_by_type[sub] = imgs
+loose = [bpy.data.images.load(os.path.join(HDRI_DIR, f)) for f in sorted(os.listdir(HDRI_DIR))
          if f.lower().endswith((".hdr", ".exr"))]
-if not hdris:
-    raise SystemExit("no HDRIs found in %s (need .hdr/.exr files)" % HDRI_DIR)
-print("loaded %d HDRIs" % len(hdris))
+if loose:
+    hdris_by_type.setdefault("day", []).extend(loose)
+if not hdris_by_type:
+    raise SystemExit("no HDRIs found under %s/<type>/" % HDRI_DIR)
+print("HDRIs by type: " + ", ".join("%s=%d" % (k, len(v)) for k, v in hdris_by_type.items()))
+
+# Lighting regimes: each is a TYPE of light. Per frame we pick one and set the
+# sky brightness, sun strength/colour, sun height, and exposure to match, so the
+# dataset spans genuinely different lighting conditions (David's "different types").
+#   sky=HDRI strength range, sun=sun-lamp energy, elev=sun height (deg from
+#   horizon), col=sun colour (warm/cool), exp=exposure in stops (neg = darker)
+REGIMES = [
+    dict(name="day",      types=["day"],      sky=(1.0, 1.7),  sun=(5.0, 9.0), elev=(35, 70), col=(1.00, 0.97, 0.90), exp=(0.00, 0.35)),
+    dict(name="overcast", types=["overcast"], sky=(0.8, 1.3),  sun=(0.0, 0.2), elev=(45, 85), col=(0.95, 0.98, 1.05), exp=(-0.05, 0.10)),
+    dict(name="golden",   types=["sunset"],   sky=(0.5, 0.9),  sun=(3.5, 6.0), elev=(6, 18),  col=(1.00, 0.60, 0.30), exp=(0.00, 0.25)),
+    dict(name="night",    types=["night"],    sky=(0.08, 0.3), sun=(0.0, 0.3), elev=(20, 60), col=(0.45, 0.60, 1.00), exp=(-1.20, -0.55)),
+    dict(name="indoor",   types=["indoor"],   sky=(0.4, 0.85), sun=(1.0, 2.5), elev=(30, 70), col=(1.00, 0.82, 0.58), exp=(-0.20, 0.10)),
+]
+LIGHT_FORCE = argv[argv.index("--light") + 1] if "--light" in argv else None  # force one regime
 
 world = scene.world or bpy.data.worlds.new("World")
 scene.world = world
@@ -266,7 +291,8 @@ c_img = cnt.nodes.new("CompositorNodeImage")          # film grain source image
 c_mix = cnt.nodes.new("ShaderNodeMix")                # overlay grain on render
 c_mix.data_type = "RGBA"
 c_mix.blend_type = "OVERLAY"
-c_bc = cnt.nodes.new("CompositorNodeBrightContrast")  # exposure/contrast jitter
+c_bc = cnt.nodes.new("CompositorNodeBrightContrast")  # small contrast jitter
+c_exp = cnt.nodes.new("CompositorNodeExposure")       # per-regime exposure (stops)
 c_out = cnt.nodes.new("NodeGroupOutput")
 if grain_imgs:
     c_img.image = grain_imgs[0]
@@ -275,7 +301,8 @@ cnt.links.new(c_lens.outputs["Image"], c_blur.inputs["Image"])
 cnt.links.new(c_blur.outputs["Image"], c_mix.inputs[6])   # A (RGBA) = the render
 cnt.links.new(c_img.outputs["Image"], c_mix.inputs[7])    # B (RGBA) = grain
 cnt.links.new(c_mix.outputs[2], c_bc.inputs["Image"])     # Result (RGBA)
-cnt.links.new(c_bc.outputs["Image"], c_out.inputs["Image"])
+cnt.links.new(c_bc.outputs["Image"], c_exp.inputs["Image"])
+cnt.links.new(c_exp.outputs["Image"], c_out.inputs["Image"])
 
 # --------------------------------------------------------------------------
 # Occlusion clutter: a pool of rock-ish objects we scatter on the ground around
@@ -344,11 +371,14 @@ for i in range(COUNT):
 
     pivot.rotation_euler = (0.0, 0.0, random.uniform(0.0, 2 * math.pi))  # spin object
 
-    # drop into a random real environment, spun to a random heading, at a
-    # random brightness (like different times of day / exposure)
-    w_env.image = random.choice(hdris)
+    # pick a lighting regime (day / overcast / golden / night / indoor) and a
+    # matching sky, spun to a random heading, at the regime's brightness
+    reg = next((r for r in REGIMES if r["name"] == LIGHT_FORCE), None) or random.choice(REGIMES)
+    pool = [im for t in reg["types"] for im in hdris_by_type.get(t, [])] \
+        or [im for v in hdris_by_type.values() for im in v]
+    w_env.image = random.choice(pool)
     w_map.inputs["Rotation"].default_value[2] = random.uniform(0, 2 * math.pi)
-    w_bg.inputs["Strength"].default_value = random.uniform(0.4, 1.0)
+    w_bg.inputs["Strength"].default_value = random.uniform(*reg["sky"])
 
     # random real ground: pick a terrain photo, tile it, spin it
     diff, nor = random.choice(ground_sets)
@@ -359,11 +389,11 @@ for i in range(COUNT):
     g_map.inputs["Scale"].default_value = (s, s, s)
     g_map.inputs["Rotation"].default_value[2] = random.uniform(0, 2 * math.pi)
 
-    # sun from a random direction (kept fairly high so shadows aren't absurd)
-    sun.rotation_euler = (random.uniform(math.radians(20), math.radians(60)),
-                          0.0,
-                          random.uniform(0, 2 * math.pi))
-    sun.data.energy = random.uniform(1.5, 3.5)
+    # sun tuned to the regime: strength, warmth, and height above the horizon
+    el_deg = random.uniform(*reg["elev"])
+    sun.rotation_euler = (math.radians(90 - el_deg), 0.0, random.uniform(0, 2 * math.pi))
+    sun.data.energy = random.uniform(*reg["sun"])
+    sun.data.color = reg["col"]
 
     # random sensor look for this frame
     c_lens.inputs["Dispersion"].default_value = random.uniform(0.0, 0.025)
@@ -374,6 +404,7 @@ for i in range(COUNT):
     c_mix.inputs[0].default_value = random.uniform(0.04, 0.14)          # grain amount
     c_bc.inputs["Bright"].default_value = random.uniform(-0.03, 0.03)
     c_bc.inputs["Contrast"].default_value = random.uniform(-0.04, 0.10)
+    c_exp.inputs["Exposure"].default_value = random.uniform(*reg["exp"])   # per-regime stops
 
     # negative frame? if so, hide the target entirely (image = ground + rocks,
     # label = empty). Otherwise the target is shown.

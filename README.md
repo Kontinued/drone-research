@@ -144,6 +144,18 @@ earlier); the cut-paste model nailed *this specific mug*. For a **single
 specific target** (the mine), that specialization is exactly what you want — and
 both the scanned model (3D pipeline) and phone photos (cut-paste) provide it.
 
+## v3 — Lighting types + renderer survey
+
+- **Lighting regimes** in `generate_dataset.py`: each frame picks one of
+  `day / overcast / golden / night / indoor` and tunes the HDRI type, sun
+  strength/colour/height, and exposure to match — genuinely different lighting
+  conditions instead of one generic daytime look. HDRIs are organized by type in
+  `hdris/<type>/`. Force one with `--light night`. See `samples/lighting_types.png`.
+- **`RENDERERS.md`**: comparison of Blender Cycles, BlenderProc, Kubric,
+  NVIDIA Omniverse/Isaac Sim, Unity Perception (discontinued), and Unreal — with a
+  recommendation (switch to **Cycles** first; **BlenderProc** if we want a
+  maintained framework; **Omniverse** only if RTX hardware justifies it).
+
 ## Requirements
 
 - Blender 5.2 (pipeline uses the 5.2 compositor node-group API)
