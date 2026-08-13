@@ -105,11 +105,49 @@ A 24-frame contact sheet is in `samples/mug_sheet.png`.
 **One thing worth confirming:** that **YOLO** is the expected label format —
 trivial to switch now, annoying to redo later.
 
+## v2 — End-to-end training + a second auto-labeling pipeline
+
+v2 closed the loop: we trained real detectors on the auto-labeled data and
+tested them on **real photos**, and added a second, independent labeling method.
+
+### Cut-and-paste pipeline (`cutpaste_dataset.py`)
+When 3D-scanning the object is impractical (a plain glossy mug kept failing
+photogrammetry), we used the **"Cut, Paste and Learn"** method (Dwibedi 2017):
+
+1. Take regular phone photos of the object from many angles.
+2. Auto-segment the object out of each (`yolov8n-seg`, COCO `cup` class) → cutouts.
+3. Composite the real cutouts onto varied backgrounds at random scale/position/
+   rotation, with auto-computed boxes + negatives.
+
+This puts the object's **real appearance** (true color, texture, printed
+graphics) into training — the thing the plain-grey 3D model lacked — from only
+phone photos. Fully automatic; no manual annotation.
+
+### Train + test
+- `train_yolo.py [data.yaml] [epochs] [imgsz]` — fine-tune `yolov8n` (CPU here).
+- `detect_real.py [weights] [conf]` — run on real photos; `conf=0.4, iou=0.3,
+  agnostic_nms` cleans duplicate/overlapping boxes.
+- **Honest test:** 10 real photos of the mug were held out (`realtest_mug/`) and
+  their cutouts excluded from training.
+
+### Results (trained on synthetic ONLY, tested on held-out REAL photos)
+| Model | Found the mug | Notes |
+|---|---|---|
+| Blender (grey 3D mug) | 9/10 | streakier confidence |
+| Cut-paste (real photos) | **10/10** | steady high confidence |
+
+See `realtest_mug/_compare_cleaned.png`. Trained models: `models_trained/`.
+
+**Key finding:** a detector learns the appearance it's trained on. The Blender
+grey mug did well on *plain* mugs but poorly on *decorated* web mugs (3/8
+earlier); the cut-paste model nailed *this specific mug*. For a **single
+specific target** (the mine), that specialization is exactly what you want — and
+both the scanned model (3D pipeline) and phone photos (cut-paste) provide it.
+
 ## Requirements
 
 - Blender 5.2 (pipeline uses the 5.2 compositor node-group API)
-- `pip install pillow` (for the preview/verification scripts, which run on
-  system Python, deliberately separate from the renderer)
+- `pip install pillow ultralytics` (ultralytics pulls torch; CPU is fine)
 - Asset folders included: `models/` (3 stand-ins), `hdris/` (5 environments),
   `ground_tex/` (5 terrain sets), `grain/` (film-grain images)
 ```

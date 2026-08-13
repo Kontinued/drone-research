@@ -1,0 +1,6 @@
+path: C:/Users/admin/Desktop/Research/blender_pipeline/dataset/mug_cutpaste
+train: train.txt
+val: val.txt
+nc: 1
+names:
+  0: mug

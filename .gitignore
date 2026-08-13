@@ -2,6 +2,21 @@
 # so we don't version them. Labels + data.yaml ARE kept as the record.
 dataset/*/images/
 dataset/*/previews/
+# machine-specific split lists (regenerated from images)
+dataset/*/train.txt
+dataset/*/val.txt
+
+# training runs (weights preserved separately in models_trained/)
+runs/
+# downloaded pretrained checkpoints (re-downloadable) — but keep our trained ones
+*.pt
+!models_trained/*.pt
+
+# source phone photos (large; the derived cutouts are kept instead)
+mug_photos/Research/
+mug_photos/cutouts_heldout/
+mug_photos/prepped/
+mug_photos/_*.png
 
 # scratch / logs
 scratch_*.txt
