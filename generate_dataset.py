@@ -95,8 +95,9 @@ print("class 0 =", CLASS_NAME)
 random.seed(0)
 
 scene = bpy.context.scene
-scene.render.resolution_x = 640
-scene.render.resolution_y = 480
+_res = int(argv[argv.index("--res") + 1]) if "--res" in argv else 640  # output width
+scene.render.resolution_x = _res
+scene.render.resolution_y = int(_res * 3 / 4)
 scene.render.resolution_percentage = 100
 
 # pick engine

@@ -22,7 +22,7 @@ import os
 import sys
 import glob
 import random
-from PIL import Image, ImageEnhance, ImageFilter, ImageDraw
+from PIL import Image, ImageEnhance, ImageFilter, ImageDraw, ImageChops
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 argv = sys.argv[1:]
@@ -52,13 +52,15 @@ with open(os.path.join(DS, "data.yaml"), "w") as f:
 
 
 def random_background():
-    """A varied 640x480 background: usually a real terrain crop, sometimes a
-    procedural cluttered scene (keeps the detector from memorizing 5 textures)."""
-    if bg_files and random.random() < 0.75:
+    """A varied 640x480 background. Three kinds, so the detector sees the object
+    on terrain, on plain LIGHT indoor surfaces (white/beige/grey/wood tables and
+    walls), and on random clutter -- the middle kind is what teaches it to
+    separate a light object from a light background (white-mug-on-white-table)."""
+    r = random.random()
+    if bg_files and r < 0.45:                              # real terrain crop
         bg = Image.open(random.choice(bg_files)).convert("RGB")
-        s = random.uniform(1.0, 2.5)                       # zoom in a bit
-        bw, bh = int(W * s), int(H * s)
-        bg = bg.resize((max(bw, W), max(bh, H)))
+        s = random.uniform(1.0, 2.5)
+        bg = bg.resize((max(int(W * s), W), max(int(H * s), H)))
         x = random.randint(0, bg.width - W)
         y = random.randint(0, bg.height - H)
         bg = bg.crop((x, y, x + W, y + H))
@@ -67,7 +69,18 @@ def random_background():
         bg = ImageEnhance.Brightness(bg).enhance(random.uniform(0.6, 1.3))
         bg = ImageEnhance.Color(bg).enhance(random.uniform(0.6, 1.4))
         return bg
-    # procedural clutter fallback
+    if r < 0.80:                                           # plain light surface
+        base = random.choice([(0.92, 0.92, 0.90), (0.86, 0.85, 0.81), (0.96, 0.96, 0.96),
+                               (0.74, 0.71, 0.66), (0.82, 0.77, 0.69), (0.66, 0.67, 0.69),
+                               (0.55, 0.55, 0.57), (0.55, 0.42, 0.30), (0.46, 0.35, 0.25)])
+        img = Image.new("RGB", (W, H), tuple(int(c * 255) for c in base))
+        grad = Image.new("L", (1, H))                      # gentle lighting falloff
+        t, b = random.randint(195, 255), random.randint(195, 255)
+        for yy in range(H):
+            grad.putpixel((0, yy), int(t + (b - t) * yy / H))
+        img = ImageChops.multiply(img, grad.resize((W, H)).convert("RGB"))
+        noise = Image.effect_noise((W, H), random.uniform(4, 12)).convert("RGB")
+        return Image.blend(img, noise, 0.05)               # faint surface grain
     bg = Image.new("RGB", (W, H), tuple(random.randint(40, 200) for _ in range(3)))
     d = ImageDraw.Draw(bg)
     for _ in range(random.randint(15, 30)):
@@ -84,9 +97,10 @@ def place_cutout(bg):
     cut = random.choice(cutouts)
     if random.random() < 0.5:
         cut = cut.transpose(Image.FLIP_LEFT_RIGHT)
-    cut = cut.rotate(random.uniform(-25, 25), expand=True, resample=Image.BICUBIC)
-    # scale so the mug spans 10%..80% of the frame width (near -> far variety)
-    target_w = random.uniform(0.10, 0.80) * W
+    cut = cut.rotate(random.uniform(-15, 15), expand=True, resample=Image.BICUBIC)
+    # scale so the mug spans 12%..60% of the frame width (near -> far variety;
+    # capped so it doesn't fill the frame and push its box to the edges)
+    target_w = random.uniform(0.12, 0.60) * W
     scale = target_w / cut.width
     cut = cut.resize((max(1, int(cut.width * scale)), max(1, int(cut.height * scale))),
                      Image.LANCZOS)
@@ -96,17 +110,25 @@ def place_cutout(bg):
     a = a.filter(ImageFilter.GaussianBlur(0.8))
     cut = Image.merge("RGBA", (r, g, b, a))
 
-    # position (allow partial off-frame for edge/scale variety)
-    px = random.randint(-cut.width // 3, W - cut.width * 2 // 3)
-    py = random.randint(-cut.height // 3, H - cut.height * 2 // 3)
+    # keep the object MOSTLY in frame (only a small overhang), so the model
+    # doesn't learn that box edges belong at the image border
+    ox, oy = cut.width // 6, cut.height // 6
+    px = random.randint(-ox, max(-ox, W - cut.width + ox))
+    py = random.randint(-oy, max(-oy, H - cut.height + oy))
     bg.paste(cut, (px, py), cut)
 
-    x0, y0 = max(0, px), max(0, py)
-    x1, y1 = min(W, px + cut.width), min(H, py + cut.height)
+    # tight box = the actual mug pixels (alpha content), NOT the padded rotated
+    # canvas. Measuring the canvas was making every label loose.
+    abox = cut.getchannel("A").getbbox()
+    if abox is None:
+        return None
+    gx0, gy0, gx1, gy1 = px + abox[0], py + abox[1], px + abox[2], py + abox[3]
+    x0, y0 = max(0, gx0), max(0, gy0)
+    x1, y1 = min(W, gx1), min(H, gy1)
     if (x1 - x0) < 8 or (y1 - y0) < 8:
         return None
     # require a decent fraction of the object to be visible
-    if (x1 - x0) * (y1 - y0) < 0.35 * cut.width * cut.height:
+    if (x1 - x0) * (y1 - y0) < 0.35 * (gx1 - gx0) * (gy1 - gy0):
         return None
     return (x0, y0, x1, y1)
 
