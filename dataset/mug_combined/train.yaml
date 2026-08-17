@@ -1,0 +1,9 @@
+# Combined synthetic dataset: Blender 3D-render (b_) + cut-paste (c_) mug frames.
+# Absolute image-path lists so Ultralytics resolves them regardless of cwd;
+# labels are found by swapping /images/ -> /labels/ and the extension.
+path: C:/Users/admin/Desktop/Research/blender_pipeline/dataset/mug_combined
+train: train.txt
+val: val.txt
+nc: 1
+names:
+  0: mug

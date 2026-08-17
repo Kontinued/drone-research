@@ -14,6 +14,7 @@ caption + the point to make for each. Numbers are from our runs.
 - **5** lighting regimes (day / overcast / golden / night / indoor).
 - **Two** independent auto-labeling pipelines: 3D render **and** cut-paste from phone photos.
 - Real-photo test (trained on synthetic only): **cut-paste detects 10/10**, **3D-render detects 9/10** — and the **3D-render model draws the tightest boxes** on real photos (it learned real perspective, not flat 2D cutouts).
+- **Best result — combined pipeline:** training one model on **both** synthetic sets (Blender 3D + cut-paste, 1000 images, yolov8s) detects **10/10 real photos with zero false positives** and tight boxes (confidence 0.77–0.96). Held-out synthetic val: mAP@50 **0.995**. See `07_robust_real_results.png`.
 
 ---
 
@@ -48,6 +49,15 @@ caption + the point to make for each. Numbers are from our runs.
   (the cut-paste model detects all 10/10 too, but with looser boxes).
 - Point worth making: the two pipelines have complementary strengths — cut-paste
   brings the object's real *appearance*; 3D rendering brings precise *geometry*.
+
+**`07_robust_real_results.png`** — *Best result (combined pipeline)*
+- Title: **"Both pipelines, one model — 10/10"**
+- Caption: a single detector trained on **both** synthetic sources together (Blender
+  3D render for geometry + cut-paste for real appearance, 1000 images) finds the
+  real mug in **all 10** held-out photos with **no false positives** and tight boxes.
+- Point: the two pipelines aren't competitors — **combined**, they beat either alone.
+  This is the recipe to reuse for the real target: scan (geometry) + phone photos
+  (appearance) → one strong detector.
 
 ---
 

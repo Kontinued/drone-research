@@ -1,0 +1,8 @@
+# YOLO training config with an absolute path (avoids Ultralytics resolving
+# 'path: .' against the wrong working directory). Points at this dataset folder.
+path: C:/Users/admin/Desktop/Research/blender_pipeline/dataset/mug
+train: images
+val: images
+nc: 1
+names:
+  0: mug

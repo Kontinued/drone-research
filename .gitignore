@@ -23,3 +23,10 @@ scratch_*.txt
 *.output
 bench_out/
 out/
+
+# local-only one-shot runner (per request, not pushed)
+run_full_loop.py
+dataset/*/all.txt
+scratch_*.log
+dataset/*/labels.cache
+*.cache

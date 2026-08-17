@@ -14,9 +14,9 @@ from ultralytics import YOLO
 weights = sys.argv[1] if len(sys.argv) > 1 else "runs/mug_v2/weights/best.pt"
 conf = float(sys.argv[2]) if len(sys.argv) > 2 else 0.4
 
-imgs = sorted(glob.glob("realtest/mug_real_*.jpg")) + sorted(glob.glob("realtest/real_*.jpg"))
+imgs = sorted(glob.glob("realtest_mug/*.jpg")) + sorted(glob.glob("realtest_mug/*.png"))
 if not imgs:
-    raise SystemExit("no real test images in realtest/")
+    raise SystemExit("no real test images in realtest_mug/")
 
 # conf=0.4 drops weak false positives; iou=0.3 + agnostic NMS merges the
 # overlapping duplicate boxes the model sometimes draws on one object.
