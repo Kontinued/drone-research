@@ -143,6 +143,38 @@ Deliberately built a stronger training run (user had ~2h of compute to spend):
   pipeline alone on box tightness *and* reliability. Figure:
   `presentation/07_robust_real_results.png`.
 
+## 2026-08-17 — One-shot full-loop runner built + validated
+- Wrote `run_full_loop.py` (kept **local/unpushed** per request, git-ignored): given
+  a model file, it runs the whole 3D loop — Blender generate/label → write
+  absolute-path `train.yaml` → train yolov8s → real-photo test if
+  `realtest_<name>/` exists. So validating a new object (the rock, then the real
+  target) is a single command.
+- **Validated end-to-end on the airplane** (`python run_full_loop.py
+  models/airplane.glb airplane 200 6`): generated 200 auto-labeled images (170 with
+  object + 30 negatives, 0 corrupt), trained 6 epochs in ~15 min, synthetic val
+  mAP@50 0.914. Real-photo step correctly skipped (no `realtest_airplane/` photos).
+  Confirms the runner works before the real scan arrives.
+- Committed the robust run + docs (`1abd652`) and **pushed to private repo
+  `github.com/Kontinued/drone-research`** (branches master/v2/v3 + tags v1/v2/v3).
+  `run_full_loop.py` intentionally NOT pushed.
+
+## 2026-08-17 — Paper-support docs (from David's meeting summary)
+David shared his roadmap (EinScan object scanning now available; paper writing;
+key-difference-vs-others; SOTA comparison; environment mods; documenting variables;
+single-object pipeline test). Wrote two paper-ready documents:
+- **`EXPERIMENT_VARIABLES.md`** — every system/experiment variable with exact
+  ranges pulled from code (domain-randomization axes, 5 lighting regimes, sensor
+  model, label method, cut-paste params, training config, eval protocol, results,
+  compute env). Serves David's *documenting variables* item.
+- **`METHOD_VS_SOTA.md`** — how our method differs from Dwibedi 2017 (cut-paste),
+  Tobin 2017 (domain randomization), and photoreal frameworks; the precise claim;
+  and a controlled comparison + ablation experiment plan (arms A–E, needs a
+  hand-labeled real test set of N≥50 for real mAP). Serves *key difference* + *SOTA
+  comparison*. **Key honest gap flagged:** current results are detection-rate only;
+  publishable claims need a hand-labeled real test set for mAP/IoU.
+- Note: EinScan availability effectively removes the scan bottleneck — the full 3D
+  loop can now run on a real professional scan.
+
 ---
 
 ## Next steps (not yet started)
